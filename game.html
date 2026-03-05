@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Bubble Pop!</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+      min-height: 100vh;
+      font-family: Arial, sans-serif;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    #hud {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 20px;
+      background: rgba(0,0,0,0.3);
+      color: white;
+      font-size: 22px;
+      font-weight: bold;
+      z-index: 10;
+    }
+
+    #score-label { color: #ffd700; }
+    #timer-label { color: #ff6b6b; }
+
+    #arena {
+      position: fixed;
+      top: 60px; left: 0; right: 0; bottom: 0;
+    }
+
+    .bubble {
+      position: absolute;
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      user-select: none;
+      transition: transform 0.1s;
+      animation: float 3s ease-in-out infinite alternate;
+      box-shadow: inset -6px -6px 12px rgba(0,0,0,0.2), inset 4px 4px 8px rgba(255,255,255,0.3);
+    }
+
+    .bubble:active { transform: scale(0.85); }
+
+    @keyframes float {
+      from { transform: translateY(0px); }
+      to   { transform: translateY(-14px); }
+    }
+
+    .pop-fx {
+      position: absolute;
+      pointer-events: none;
+      font-size: 28px;
+      font-weight: bold;
+      color: #ffd700;
+      animation: popUp 0.7s forwards;
+      z-index: 20;
+    }
+
+    @keyframes popUp {
+      0%   { opacity: 1; transform: scale(1) translateY(0); }
+      100% { opacity: 0; transform: scale(1.8) translateY(-50px); }
+    }
+
+    #overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      z-index: 100;
+      text-align: center;
+      padding: 30px;
+    }
+
+    #overlay h1 { font-size: 52px; margin-bottom: 10px; }
+    #overlay p  { font-size: 20px; color: #aaa; margin-bottom: 30px; }
+    #overlay .final-score { font-size: 36px; color: #ffd700; margin-bottom: 30px; display: none; }
+
+    #start-btn {
+      background: linear-gradient(135deg, #e94560, #c0392b);
+      color: white;
+      border: none;
+      border-radius: 50px;
+      padding: 18px 48px;
+      font-size: 22px;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(233,69,96,0.5);
+      transition: transform 0.1s;
+    }
+    #start-btn:active { transform: scale(0.94); }
+  </style>
+</head>
+<body>
+
+<div id="hud">
+  <span>Score: <span id="score-label">0</span></span>
+  <span>Time: <span id="timer-label">30</span>s</span>
+</div>
+
+<div id="arena"></div>
+
+<div id="overlay">
+  <h1>🫧 Bubble Pop!</h1>
+  <p>Tap the bubbles before they vanish!</p>
+  <div class="final-score" id="final-score"></div>
+  <button id="start-btn">Play!</button>
+</div>
+
+<script>
+  const arena    = document.getElementById('arena');
+  const scoreEl  = document.getElementById('score-label');
+  const timerEl  = document.getElementById('timer-label');
+  const overlay  = document.getElementById('overlay');
+  const startBtn = document.getElementById('start-btn');
+  const finalEl  = document.getElementById('final-score');
+
+  const EMOJIS   = ['🌈','⭐','💎','🔥','🌊','🍀','🎯','🚀','🍕','🎸'];
+  const COLORS   = ['#e94560','#f7b731','#26de81','#45aaf2','#a55eea','#fd9644','#2bcbba','#fc5c65'];
+
+  let score = 0, timeLeft = 30, running = false;
+  let spawnTimer, countdown;
+
+  function rand(min, max) { return Math.random() * (max - min) + min; }
+
+  function spawnBubble() {
+    if (!running) return;
+
+    const size  = Math.round(rand(60, 110));
+    const el    = document.createElement('div');
+    el.className = 'bubble';
+    el.style.width  = size + 'px';
+    el.style.height = size + 'px';
+    el.style.background = COLORS[Math.floor(rand(0, COLORS.length))];
+
+    const arenaW = arena.clientWidth;
+    const arenaH = arena.clientHeight;
+    el.style.left = rand(0, arenaW - size) + 'px';
+    el.style.top  = rand(0, arenaH - size) + 'px';
+    el.style.animationDelay = rand(0, 2) + 's';
+    el.textContent = EMOJIS[Math.floor(rand(0, EMOJIS.length))];
+
+    const lifespan = Math.round(rand(1800, 3500));
+
+    function popBubble(e) {
+      if (!running) return;
+      e.preventDefault();
+      clearTimeout(autoRemove);
+      score += Math.ceil(100 * (size / 110)); // bigger = more points… wait, invert: smaller = harder
+      score += Math.ceil(100 * (1 - size / 110)); // small bubbles = more points
+      scoreEl.textContent = score;
+      showFX(el, '+' + Math.ceil(100 * (1 - size / 110) + 10));
+      el.remove();
+    }
+
+    el.addEventListener('click',      popBubble, { once: true });
+    el.addEventListener('touchstart', popBubble, { once: true, passive: false });
+
+    const autoRemove = setTimeout(() => el.remove(), lifespan);
+    arena.appendChild(el);
+
+    // Schedule next bubble
+    spawnTimer = setTimeout(spawnBubble, rand(400, 900));
+  }
+
+  function showFX(ref, text) {
+    const fx = document.createElement('div');
+    fx.className = 'pop-fx';
+    fx.textContent = text;
+    const rect = ref.getBoundingClientRect();
+    fx.style.left = (rect.left + rect.width / 2 - 30) + 'px';
+    fx.style.top  = (rect.top  + rect.height / 2 - 20) + 'px';
+    document.body.appendChild(fx);
+    setTimeout(() => fx.remove(), 700);
+  }
+
+  function startGame() {
+    score = 0; timeLeft = 30; running = true;
+    scoreEl.textContent = 0;
+    timerEl.textContent = 30;
+    overlay.style.display = 'none';
+    arena.innerHTML = '';
+    spawnBubble();
+
+    countdown = setInterval(() => {
+      timeLeft--;
+      timerEl.textContent = timeLeft;
+      if (timeLeft <= 0) endGame();
+    }, 1000);
+  }
+
+  function endGame() {
+    running = false;
+    clearInterval(countdown);
+    clearTimeout(spawnTimer);
+    setTimeout(() => arena.innerHTML = '', 300);
+
+    finalEl.style.display = 'block';
+    finalEl.textContent   = '🏆 Score: ' + score;
+    startBtn.textContent  = 'Play Again!';
+    overlay.style.display = 'flex';
+  }
+
+  startBtn.addEventListener('click',      startGame);
+  startBtn.addEventListener('touchstart', startGame, { passive: true });
+</script>
+</body>
+</html>
